@@ -1,0 +1,88 @@
+pipeline {
+  agent any
+
+  options {
+    disableConcurrentBuilds()
+    buildDiscarder(logRotator(numToKeepStr: '20'))
+    timestamps()
+  }
+
+  parameters {
+    string(
+      name: 'DEPLOYMENT_NAME',
+      defaultValue: 'my-custom-deploy',
+      description: 'Custom deployment name'
+    )
+    choice(
+      name: 'AZ',
+      choices: ['EU-WEST-2A', 'EU-WEST-2B', 'EU-WEST-2C'],
+      description: 'Select which Availability Zone to deploy to'
+    )
+    booleanParam(
+      name: 'CONFIRM_DEPLOY',
+      defaultValue: false,
+      description: 'Check to confirm deployment'
+    )
+  }
+
+  environment {
+    AWS_REGION = 'eu-west-2' // London (matches the EU-WEST-2x AZs)
+  }
+
+  stages {
+    stage('Prep') {
+      steps {
+        echo "Pipeline: challenge3"
+        sh 'chmod +x scripts/*.sh || true'
+      }
+    }
+
+    stage('Validate Parameters') {
+      steps {
+        script {
+          if (!params.CONFIRM_DEPLOY) {
+            error('You must check CONFIRM_DEPLOY to proceed.')
+          }
+          if (!params.DEPLOYMENT_NAME?.trim()) {
+            error('DEPLOYMENT_NAME cannot be empty.')
+          }
+          echo "Params OK → name=${params.DEPLOYMENT_NAME}, region=${env.AWS_REGION}, az=${params.AZ}"
+        }
+      }
+    }
+
+    stage('Build') {
+      steps {
+        echo "Building artifacts for ${params.DEPLOYMENT_NAME}…"
+        // Put actual build commands here (e.g., docker build, mvn package, etc.)
+        sh 'sleep 1'
+      }
+    }
+
+    stage('Deploy') {
+      steps {
+        sh """
+          ./scripts/deploy.sh \
+            "${params.DEPLOYMENT_NAME}" \
+            "${env.AWS_REGION}" \
+            "${params.AZ}"
+        """
+      }
+    }
+
+    stage('Smoke Test') {
+      steps {
+        sh "./scripts/validate.sh \"${params.DEPLOYMENT_NAME}\""
+      }
+    }
+  }
+
+  post {
+    success {
+      echo "✅ challenge3 complete for ${params.DEPLOYMENT_NAME} in ${params.AZ}"
+    }
+    failure {
+      echo "❌ challenge3 failed."
+    }
+  }
+}
